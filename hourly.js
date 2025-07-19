@@ -95,7 +95,7 @@ client.on("messageCreate", async (message) => {
 
 async function findChannel(tag) {
     return client.channels.cache.find(
-        (ch) => ch.name === tag && ch.isTextBased()
+        (ch) => ch.name === tag.replaceAll(" ", "-") && ch.isTextBased()
     );
 }
 
