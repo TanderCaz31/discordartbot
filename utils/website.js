@@ -2,6 +2,16 @@ const axios = require("axios");
 require("dotenv").config();
 const { log } = require("./logger");
 
+const API_URL = "https://danbooru.donmai.us";
+const RATING_TAG = "rating%3Ageneral";
+const POSTS_PER_PAGE = 200;
+
+// Cloudflare blocks clients with no User-Agent or a fake browser one
+const api = axios.create({
+    baseURL: API_URL,
+    headers: { "User-Agent": "discord-image-bot/1.0" }
+});
+
 const web = {
     getMonthlyAverage: async function(charTag) {
         let posts = await web.getPostsBeforeLimit(charTag, "1month");
@@ -12,8 +22,8 @@ const web = {
             totalScore += post.score;
         }
 
-        // At 320 posts in the last month, will give a 1.5x boost to the threshold to pass before posting
-        const multiplier = 1.0 + (posts.length / 320) * 0.5;
+        // At 300 posts in the last month, will give a 1.7x boost to the threshold to pass before posting
+        const multiplier = 1.0 + (posts.length / 300) * 0.7;
         return Math.floor(multiplier * totalScore / posts.length);
     },
 
@@ -21,14 +31,14 @@ const web = {
     getPostsBeforeLimit: async function(charTag, limit) {
         let page = 1;
         let posts = [];
-        let webpage;
+        let response;
 
         do {
             await delay();
-            webpage = await axios.get(`https://safebooru.donmai.us/posts?page=${page++}&tags=${charTag}+age%3A..${limit}`);
+            response = await api.get(`/posts.json?page=${page++}&limit=${POSTS_PER_PAGE}&tags=${charTag}+${RATING_TAG}+age%3A..${limit}`);
 
-            posts = posts.concat(await web.getPostData(webpage))
-        } while (webpage.data.includes('<a class="paginator-next"'));
+            posts = posts.concat(web.getPostData(response))
+        } while (response.data.length === POSTS_PER_PAGE);
 
         return posts;
     },
@@ -36,7 +46,7 @@ const web = {
     getAllPostData: async function(postId, charTag) {
         try {
             await delay();
-            const response = await axios.get(`https://safebooru.donmai.us/posts/${postId}.json`);
+            const response = await api.get(`/posts/${postId}.json`);
 
             return {id: postId,
                 score: response.data.score,
@@ -59,24 +69,15 @@ const web = {
         return bannedCheck;
     },
 
-    // Returns an array of objects representing all posts in the given page, saving their id and score
-    getPostData: async function(webpage) {
-        const postIds = webpage.data
-            .split('article id="post_')
-            .slice(1)
-            .map(post => post.substring(0, post.indexOf('"')));
-
-        const postScores = webpage.data
-            .split('data-score="')
-            .slice(1)
-            .map(post => Number(post.substring(0, post.indexOf('"'))));
-
-        const postTags = webpage.data
-            .split('data-tags="')
-            .slice(1)
-            .map(post => post.substring(0, post.indexOf('"')));
-
-        return postIds.map((id, index) => ({id, score: postScores[index], tags: postTags[index].split(" ")}));
+    // Returns an array of objects representing all posts in the given API page, saving their id, score and tags
+    getPostData: function(response) {
+        return response.data
+            .filter(post => post.id && post.file_url && !post.is_deleted)
+            .map(post => ({
+                id: String(post.id),
+                score: post.score,
+                tags: post.tag_string.split(" ")
+            }));
     },
 
     getImageSize: async function(imageUrl) {

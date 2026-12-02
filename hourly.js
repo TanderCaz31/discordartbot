@@ -48,7 +48,7 @@ client.on("ready", async() => {
                         await sendPost(post, char.channelName);
                     }
                 } catch (e) {
-                    const postId = post && post.id ? post.id : 'unknown';
+                    const postId = post?.id ? post.id : 'unknown';
                     await log(`ERR: Failed to process post ${postId} in #${char.channelName}: ${e}`);
                 }
             }
